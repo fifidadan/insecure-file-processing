@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ZIP extraction lab</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/upload.js" defer></script>
+</head>
+<body>
+  <main>
+    <h1>ZIP extraction lab</h1>
+    <form id="zip-form">
+      <label for="archive">ZIP archive</label>
+      <input id="archive" type="file" accept=".zip,application/zip" required aria-describedby="limit">
+      <p id="limit">Maximum archive size is 4 MiB.</p>
+      <button type="submit">Extract archive</button>
+    </form>
+    <p id="status" role="status"></p>
+    <ul id="files" aria-label="Extracted files" hidden></ul>
+  </main>
+</body>
+</html>
