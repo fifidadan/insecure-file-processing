@@ -1,0 +1,36 @@
+diff --git a/Dockerfile b/Dockerfile
+index a15eab1..3a735b6 100644
+--- a/Dockerfile
++++ b/Dockerfile
+@@ -9,6 +9,10 @@ RUN \
+   chgrp -R 0 /home/webgoat && \
+   chmod -R g=u /home/webgoat
+ 
++RUN apt-get update && \
++    apt-get install -y --no-install-recommends curl && \
++    rm -rf /var/lib/apt/lists/*
++
+ USER webgoat
+ 
+ COPY --chown=webgoat target/webgoat-*.jar /home/webgoat/webgoat.jar
+diff --git a/src/main/java/org/owasp/webgoat/lessons/xxe/CommentsCache.java b/src/main/java/org/owasp/webgoat/lessons/xxe/CommentsCache.java
+index 98f62b3..7d098b1 100644
+--- a/src/main/java/org/owasp/webgoat/lessons/xxe/CommentsCache.java
++++ b/src/main/java/org/owasp/webgoat/lessons/xxe/CommentsCache.java
+@@ -70,11 +70,11 @@ public class CommentsCache {
+     var jc = JAXBContext.newInstance(Comment.class);
+     var xif = XMLInputFactory.newInstance();
+ 
+-    // TODO fix me disabled for now.
+-    if (securityEnabled) {
+-      xif.setProperty(XMLConstants.ACCESS_EXTERNAL_DTD, ""); // Compliant
+-      xif.setProperty(XMLConstants.ACCESS_EXTERNAL_SCHEMA, ""); // compliant
+-    }
++    // Enforce secure XML processing for all untrusted input.
++    xif.setProperty(XMLInputFactory.SUPPORT_DTD, false);
++    xif.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
++    xif.setProperty(XMLConstants.ACCESS_EXTERNAL_DTD, "");
++    xif.setProperty(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
+ 
+     var xsr = xif.createXMLStreamReader(new StringReader(xml));
+ 
