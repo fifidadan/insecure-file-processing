@@ -1,440 +1,154 @@
-# \# XML External Entity Injection (XXE)
+# XML External Entity Injection (XXE)
 
-# 
+**CWE-611 · OWASP WebGoat · Java · Docker · Burp Suite**
 
-# \*\*CWE-611 — Improper Restriction of XML External Entity Reference\*\*
+## 1. Project Overview
 
-# 
+This project investigates XML External Entity Injection in OWASP WebGoat, demonstrates the vulnerability in an isolated laboratory, implements a source-code-level mitigation, and verifies the fix through manual and automated security testing.
 
-# \## 1. Project Overview
+## 2. Laboratory Environment
 
-# 
+| Component | Technology |
+| --- | --- |
+| Target | OWASP WebGoat v2026.5 |
+| Language | Java |
+| XML processing | JAXB and StAX |
+| Containerization | Docker |
+| Manual testing | Burp Suite |
+| Automated testing | JUnit 5 |
+| Version control | Git and GitHub |
 
-# This part of the project investigates XML External Entity Injection (XXE) in OWASP WebGoat, demonstrates the vulnerability in an isolated laboratory environment, implements a source-code-level mitigation, and verifies its effectiveness through manual and automated security testing.
+| Instance | Local address |
+| --- | --- |
+| Vulnerable | http://localhost:8080/WebGoat |
+| Mitigated | http://localhost:8081/WebGoat |
 
-# 
+![Both containers running](screenshots/13_both_containers_running.png)
 
-# The objective is to demonstrate the complete vulnerability management lifecycle, including vulnerability identification, exploitation, root cause analysis, remediation, and regression testing.
+## 3. Vulnerability Overview
 
-# 
+XXE occurs when an insecure XML parser processes external entity references in untrusted XML. Depending on the environment, consequences may include local file disclosure, SSRF and denial of service.
 
-# \## 2. Laboratory Environment
+## 4. Vulnerability Demonstration
 
-# 
+A legitimate comment established baseline behavior in the Simple XXE lesson. Burp Suite was used to inspect the XML request and verify the vulnerable behavior in the local laboratory.
 
-# | Component | Technology |
+The vulnerable instance returned `lessonCompleted: true` during the XXE test.
 
-# |---|---|
+[Original request evidence](screenshots/16_burp_intercepted_request.png) · [Vulnerable test evidence](screenshots/17_xxe_successful_exploitation.png)
 
-# | Target application | OWASP WebGoat v2026.5 |
+## 5. Root Cause Analysis
 
-# | Programming language | Java |
+The affected logic is in `src/main/java/org/owasp/webgoat/lessons/xxe/CommentsCache.java`.
 
-# | XML processing | JAXB and StAX |
+The application uses `XMLInputFactory` to create an XML stream reader and JAXB to deserialize input. In the original implementation, security restrictions depended on the `securityEnabled` parameter, leaving an insecure parsing path.
 
-# | Containerization | Docker |
+![Original parser](screenshots/07_original_parser_code.png)
 
-# | Security testing | Burp Suite |
+## 6. Mitigation
 
-# | Automated testing | JUnit 5 |
+The parser was hardened unconditionally before processing untrusted XML.
 
-# | Version control | Git and GitHub |
+```java
+var jc = JAXBContext.newInstance(Comment.class);
+var xif = XMLInputFactory.newInstance();
 
-# 
+xif.setProperty(XMLInputFactory.SUPPORT_DTD, false);
+xif.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
+xif.setProperty(XMLConstants.ACCESS_EXTERNAL_DTD, "");
+xif.setProperty(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
 
-# Two separate application instances were deployed:
+var xsr = xif.createXMLStreamReader(new StringReader(xml));
+```
 
-# 
+| Control | Purpose |
+| --- | --- |
+| `SUPPORT_DTD = false` | Disable DTD processing |
+| `IS_SUPPORTING_EXTERNAL_ENTITIES = false` | Disable external entity processing |
+| `ACCESS_EXTERNAL_DTD = ""` | Restrict external DTD access |
+| `ACCESS_EXTERNAL_SCHEMA = ""` | Configure external schema access restrictions |
+| Unconditional configuration | Apply protection regardless of `securityEnabled` |
 
-# | Instance | Address |
+See the [mitigation patch](mitigation/webgoat-xxe-fix.patch). The patch also installs curl in the Docker image for laboratory purposes; this is unrelated to the XXE fix.
 
-# |---|---|
+## 7. Mitigation Verification
 
-# | Vulnerable WebGoat | http://localhost:8080/WebGoat |
+The mitigated instance rejected the tested entity reference with an XML parsing exception and returned `lessonCompleted: false`. HTTP 200 indicated that the application returned a response, not that XML processing succeeded.
 
-# | Mitigated WebGoat | http://localhost:8081/WebGoat |
+[Mitigation verification evidence](screenshots/18_xxe_blocked_after_fix.png)
 
-# 
+## 8. Automated Security Testing
 
-# Both instances were used exclusively within a local educational environment.
+Four JUnit test methods are provided in [SecureXmlParserTest.java](tests/SecureXmlParserTest.java).
 
-# 
+| Test | Expected behavior |
+| --- | --- |
+| `legitimateXmlShouldBeAccepted` | Accept valid XML |
+| `malformedXmlShouldBeRejected` | Reject malformed XML |
+| `undefinedEntityShouldBeRejected` | Reject undefined entities |
+| `dtdEntityShouldBeRejected` | Reject a DTD-defined entity reference |
 
-# \## 3. Vulnerability Overview
+The legitimate XML and DTD entity tests cover both values of `securityEnabled`. Manual testing separately verifies the external entity scenario.
 
-# 
+[Test execution evidence](screenshots/15_secure_parser_tests.png)
 
-# XML External Entity Injection occurs when an application processes untrusted XML input using an insecurely configured XML parser.
+## 9. Regression Testing
 
-# 
+A legitimate XML comment was submitted to the mitigated instance and successfully displayed in the WebGoat interface, confirming that normal comment submission remained functional.
 
-# Depending on the application configuration and available resources, XXE vulnerabilities may lead to:
+![Regression testing](screenshots/20_secure_regression_ui.png)
 
-# 
+## 10. Results
 
-# \- Unauthorized access to local files.
+| Test case | Instance | Observed result |
+| --- | --- | --- |
+| XXE demonstration | Vulnerable | Successful |
+| XXE verification | Mitigated | Blocked |
+| Legitimate XML submission | Mitigated | Successful |
+| Comment display | Mitigated | Successful |
 
-# \- Sensitive information disclosure.
+## 11. Repository Structure
 
-# \- Server-Side Request Forgery (SSRF).
+```text
+xxe/
+├── README.md
+├── .gitignore
+├── mitigation/
+│   └── webgoat-xxe-fix.patch
+├── tests/
+│   └── SecureXmlParserTest.java
+└── screenshots/
+```
 
-# \- Denial of Service (DoS).
+The local upstream WebGoat source directory is excluded from Git. The repository retains the patch, test class, documentation and experimental evidence.
 
-# 
+## 12. Reproduction Overview
 
-# \## 4. Vulnerability Demonstration
+1. Obtain the OWASP WebGoat v2026.5 source code.
+2. Build and deploy the original application in an isolated local environment.
+3. Apply the mitigation patch to a separate source copy.
+4. Place the JUnit test class in the corresponding WebGoat test package.
+5. Build and deploy the mitigated instance.
+6. Execute the automated tests and verify legitimate XML processing.
+7. Compare the results with the documented laboratory evidence.
 
-# 
+## 13. Experimental Evidence
 
-# The Simple XXE lesson in OWASP WebGoat was selected as the target.
+The [screenshots directory](screenshots/) contains environment setup, source analysis, build, testing and regression evidence.
 
-# 
+## 14. Limitations and Further Improvements
 
-# First, a legitimate XML comment was submitted to establish baseline application behavior. The HTTP request was intercepted using Burp Suite.
+The results cover the selected XXE scenario and legitimate comment submission, not the entire application. The mitigated application also exposes detailed Java exception traces. Production applications should retain such details in server-side logs and return generic errors to clients.
 
-# 
+Further improvements include additional XML parser security tests and safer exception handling.
 
-# The vulnerable application was then tested with an XML external entity reference. The server processed the entity, and WebGoat confirmed successful completion of the assignment.
+## 15. Conclusion
 
-# 
+Unconditional XML parser hardening prevented the tested XXE behavior while preserving legitimate XML comment submission. The project demonstrates vulnerability analysis, source-code remediation and regression verification in a controlled environment.
 
-# Observed response:
+## References
 
-# 
-
-# ```json
-
-# {
-
-# &#x20; "assignment": "SimpleXXE",
-
-# &#x20; "lessonCompleted": true
-
-# }
-
-# ```
-
-# 
-
-# This confirmed the presence of the vulnerability in the tested configuration.
-
-# 
-
-# \## 5. Root Cause Analysis
-
-# 
-
-# The vulnerable XML processing logic was located in:
-
-# 
-
-# `src/main/java/org/owasp/webgoat/lessons/xxe/CommentsCache.java`
-
-# 
-
-# The application uses `XMLInputFactory` to create an XML stream reader and JAXB to deserialize XML input.
-
-# 
-
-# In the original implementation, security restrictions were applied conditionally, depending on the `securityEnabled` parameter.
-
-# 
-
-# Consequently, XML input processed with security restrictions disabled could resolve external entities.
-
-# 
-
-# \## 6. Mitigation
-
-# 
-
-# The XML parser configuration was modified to enforce secure processing for all untrusted XML input.
-
-# 
-
-# ```java
-
-# var jc = JAXBContext.newInstance(Comment.class);
-
-# var xif = XMLInputFactory.newInstance();
-
-# 
-
-# xif.setProperty(XMLInputFactory.SUPPORT\_DTD, false);
-
-# xif.setProperty(
-
-# &#x20;   XMLInputFactory.IS\_SUPPORTING\_EXTERNAL\_ENTITIES, false);
-
-# xif.setProperty(XMLConstants.ACCESS\_EXTERNAL\_DTD, "");
-
-# xif.setProperty(XMLConstants.ACCESS\_EXTERNAL\_SCHEMA, "");
-
-# 
-
-# var xsr = xif.createXMLStreamReader(new StringReader(xml));
-
-# ```
-
-# 
-
-# The implemented security controls are:
-
-# 
-
-# | Security control | Purpose |
-
-# |---|---|
-
-# | SUPPORT\_DTD = false | Disables DTD processing |
-
-# | IS\_SUPPORTING\_EXTERNAL\_ENTITIES = false | Disables external entity processing |
-
-# | ACCESS\_EXTERNAL\_DTD = "" | Restricts external DTD access |
-
-# | ACCESS\_EXTERNAL\_SCHEMA = "" | Restricts external schema access |
-
-# | Unconditional configuration | Enforces protection regardless of the securityEnabled parameter |
-
-# 
-
-# The source code changes are available in \[webgoat-xxe-fix.patch](mitigation/webgoat-xxe-fix.patch).
-
-# 
-
-# The patch also includes a Dockerfile adjustment to install curl for the laboratory environment. This adjustment is unrelated to the XXE mitigation itself.
-
-# 
-
-# \## 7. Mitigation Verification
-
-# 
-
-# The mitigated application was rebuilt and deployed in a separate Docker container.
-
-# 
-
-# The same XXE test was repeated against the protected instance using Burp Suite.
-
-# 
-
-# The application returned:
-
-# 
-
-# ```text
-
-# XMLStreamException:
-
-# The entity "root" was referenced, but not declared.
-
-# ```
-
-# 
-
-# The assignment remained incomplete:
-
-# 
-
-# ```json
-
-# {
-
-# &#x20; "assignment": "SimpleXXE",
-
-# &#x20; "lessonCompleted": false
-
-# }
-
-# ```
-
-# 
-
-# The external entity was not successfully resolved.
-
-# 
-
-# Although the application returned HTTP 200 OK, the response body confirmed that the XML processing operation failed.
-
-# 
-
-# \## 8. Automated Security Testing
-
-# 
-
-# Four JUnit test methods were implemented in \[SecureXmlParserTest.java](tests/SecureXmlParserTest.java).
-
-# 
-
-# | Test | Expected behavior |
-
-# |---|---|
-
-# | legitimateXmlShouldBeAccepted | Accept valid XML |
-
-# | malformedXmlShouldBeRejected | Reject malformed XML |
-
-# | undefinedEntityShouldBeRejected | Reject undefined entity references |
-
-# | dtdEntityShouldBeRejected | Reject XML containing a DTD-defined entity reference |
-
-# 
-
-# The legitimate XML and DTD entity tests cover both values of the securityEnabled parameter.
-
-# 
-
-# The automated tests complement the manual external entity verification performed using Burp Suite.
-
-# 
-
-# \## 9. Regression Testing
-
-# 
-
-# Regression testing was performed to ensure that the security fix did not break legitimate application functionality.
-
-# 
-
-# A normal XML comment was submitted to the mitigated application.
-
-# 
-
-# The comment was successfully processed and displayed in the WebGoat user interface.
-
-# 
-
-# This confirmed that legitimate XML comment submission remained functional after the security changes.
-
-# 
-
-# \## 10. Results
-
-# 
-
-# | Test case | Application | Observed result |
-
-# |---|---|---|
-
-# | XXE vulnerability demonstration | Vulnerable | Successful |
-
-# | XXE mitigation verification | Mitigated | Blocked |
-
-# | Legitimate XML submission | Mitigated | Successful |
-
-# | Comment display | Mitigated | Successful |
-
-# 
-
-# The implemented mitigation prevented the tested XXE behavior while preserving legitimate XML processing functionality.
-
-# 
-
-# \## 11. Repository Structure
-
-# 
-
-# ```text
-
-# xxe/
-
-# ├── README.md
-
-# ├── .gitignore
-
-# ├── mitigation/
-
-# │   └── webgoat-xxe-fix.patch
-
-# ├── tests/
-
-# │   └── SecureXmlParserTest.java
-
-# └── screenshots/
-
-# &#x20;   └── Experimental evidence
-
-# ```
-
-# 
-
-# The local WebGoat source directory is excluded from version control. The repository stores the mitigation patch, automated tests, documentation, and experimental evidence instead of duplicating the complete upstream project.
-
-# 
-
-# \## 12. Reproduction Overview
-
-# 
-
-# 1\. Obtain the OWASP WebGoat v2026.5 source code.
-
-# 2\. Build and deploy the original application in a local environment.
-
-# 3\. Apply the provided mitigation patch to a separate copy of the source code.
-
-# 4\. Place the provided JUnit test class in the corresponding WebGoat test package.
-
-# 5\. Build and deploy the mitigated application.
-
-# 6\. Execute the automated tests.
-
-# 7\. Compare the behavior of the original and mitigated XML parsers.
-
-# 8\. Verify that legitimate XML comments remain functional.
-
-# 
-
-# \## 13. Experimental Evidence
-
-# 
-
-# Screenshots documenting the environment setup, source code analysis, application builds, security testing, mitigation verification, and regression testing are available in the \[screenshots directory](screenshots/).
-
-# 
-
-# \## 14. Limitations and Further Improvements
-
-# 
-
-# The mitigation was verified against the selected XXE scenario and legitimate XML comment submission. These results do not constitute a comprehensive security assessment of the entire WebGoat application.
-
-# 
-
-# Additionally, the mitigated application returns detailed Java exception stack traces to the client. In a production environment, detailed exceptions should be recorded in server-side logs rather than exposed to users.
-
-# 
-
-# Further improvements may include additional XML parser security tests and improved exception handling.
-
-# 
-
-# \## 15. Conclusion
-
-# 
-
-# The project demonstrated the identification and remediation of an XML External Entity Injection vulnerability in OWASP WebGoat.
-
-# 
-
-# The vulnerability was addressed through unconditional XML parser hardening rather than input filtering alone.
-
-# 
-
-# Manual verification confirmed that the tested external entity was blocked, while regression testing demonstrated that legitimate XML comment submission remained functional.
-
-# 
-
-# \## References
-
-# 
-
-# \- \[OWASP WebGoat](https://github.com/WebGoat/WebGoat)
-
-# \- \[CWE-611](https://cwe.mitre.org/data/definitions/611.html)
-
-# \- \[OWASP XML External Entity Prevention Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/XML\_External\_Entity\_Prevention\_Cheat\_Sheet.html)
-
-# \- \[JUnit 5](https://junit.org/junit5/)
-
-
-
+- [OWASP WebGoat](https://github.com/WebGoat/WebGoat)
+- [CWE-611](https://cwe.mitre.org/data/definitions/611.html)
+- [OWASP XXE Prevention Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/XML_External_Entity_Prevention_Cheat_Sheet.html)
+- [JUnit 5](https://junit.org/junit5/)
