@@ -1,4 +1,4 @@
-# NCS Zip Slip lab
+# zipslip
 
 This Node.js and Express lab demonstrates a defense against Zip Slip (CWE-22) during server-side ZIP extraction.
 
