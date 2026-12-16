@@ -22,13 +22,17 @@ export function resolveEntryPath(root, name) {
   }
 
   const destination = path.resolve(root, ...segments);
+  assertDestinationInsideRoot(root, destination);
+
+  return { destination, relative: segments.join('/') };
+}
+
+export function assertDestinationInsideRoot(root, destination) {
   const relative = path.relative(root, destination);
   if (!relative || relative === '..' || relative.startsWith('..' + path.sep) ||
       path.isAbsolute(relative)) {
     throw new ArchiveError('The archive contains a path outside the extraction directory.');
   }
-
-  return { destination, relative: segments.join('/') };
 }
 
 export function isDirectory(entry) {

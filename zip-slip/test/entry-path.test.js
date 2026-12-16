@@ -1,9 +1,24 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { test } from 'node:test';
-import { ArchiveError, isDirectory, resolveEntryPath } from '../src/entry-path.js';
+import {
+  ArchiveError, assertDestinationInsideRoot, isDirectory, resolveEntryPath
+} from '../src/entry-path.js';
 
 const root = path.resolve('sample-extraction-root');
+
+test('allows a resolved destination inside the extraction root', () => {
+  const destination = path.join(root, 'docs', 'readme.txt');
+  assert.doesNotThrow(() => assertDestinationInsideRoot(root, destination));
+});
+
+test('blocks a resolved destination in a sibling of the extraction root', () => {
+  const destination = path.join(root + '-other', 'readme.txt');
+  assert.throws(() => assertDestinationInsideRoot(root, destination), {
+    message: 'The archive contains a path outside the extraction directory.',
+    status: 422
+  });
+});
 
 test('accepts a relative path with nested directories and a directory entry', () => {
   assert.deepEqual(resolveEntryPath(root, 'docs/read me.txt'), {
