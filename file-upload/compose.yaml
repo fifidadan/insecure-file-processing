@@ -5,3 +5,10 @@ services:
       - "127.0.0.1:8082:80"
     security_opt:
       - no-new-privileges:true
+
+  mitigated:
+    build: ./mitigated
+    ports:
+      - "127.0.0.1:8083:80"
+    security_opt:
+      - no-new-privileges:true
