@@ -241,6 +241,11 @@ class MitigatedFileUploadTests(unittest.TestCase):
         s22, _, _ = send_request("POST", "/upload.php", big22, h22)
         self.assertEqual(s22, 413)
 
+        # >3 MiB upload exceeds post_max_size (empties $_FILES/$_POST) -> 413
+        big35, h35 = build_multipart("file", "huge.png", "image/png", VALID_PNG + b"\x00" * 3_500_000)
+        s35, _, _ = send_request("POST", "/upload.php", big35, h35)
+        self.assertEqual(s35, 413)
+
     def test_escapes_html_and_hides_direct_uploads_and_marker(self) -> None:
         xss_str = "<script>alert(1)</script>"
         payload, headers = build_multipart("file", f"{xss_str}.php", xss_str, BENIGN_PHP_STUB)

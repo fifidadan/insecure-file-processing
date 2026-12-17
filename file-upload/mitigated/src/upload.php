@@ -22,6 +22,24 @@ function escapeHtml(string $value): string
     return htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 }
 
+function parseIniBytes(string $value): int
+{
+    $trimmed = trim($value);
+    if ($trimmed === '') {
+        return 0;
+    }
+
+    $unit = strtolower($trimmed[strlen($trimmed) - 1]);
+    $number = (int)$trimmed;
+
+    return match ($unit) {
+        'g' => $number * 1024 * 1024 * 1024,
+        'm' => $number * 1024 * 1024,
+        'k' => $number * 1024,
+        default => $number,
+    };
+}
+
 function renderResponse(int $statusCode, string $heading, string $message, ?string $storedFilename = null): never
 {
     http_response_code($statusCode);
@@ -67,6 +85,12 @@ HTML;
 if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
     header('Allow: POST');
     renderResponse(405, 'Method not allowed', 'Send a POST multipart/form-data request to upload a file.');
+}
+
+$contentLength = (int)($_SERVER['CONTENT_LENGTH'] ?? 0);
+$postMaxBytes = parseIniBytes((string)ini_get('post_max_size'));
+if (empty($_FILES) && empty($_POST) && $postMaxBytes > 0 && $contentLength > $postMaxBytes) {
+    renderResponse(413, 'Payload too large', 'Uploaded payload exceeds the 2 MiB size limit.');
 }
 
 if (!isset($_FILES['file']) || !is_array($_FILES['file']) || !isset($_FILES['file']['error']) || !is_int($_FILES['file']['error'])) {
@@ -152,6 +176,7 @@ $destination = UPLOAD_STORAGE_DIR . '/' . $storedFilename;
 if (!move_uploaded_file($tmpPath, $destination)) {
     renderResponse(500, 'Storage error', 'Could not save the uploaded file.');
 }
+
 
 @chmod($destination, 0640);
 
