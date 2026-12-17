@@ -1,0 +1,7 @@
+services:
+  vulnerable:
+    build: ./vulnerable
+    ports:
+      - "127.0.0.1:8082:80"
+    security_opt:
+      - no-new-privileges:true
